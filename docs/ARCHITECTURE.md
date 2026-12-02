@@ -97,6 +97,46 @@ matching slice and reports `tokens_sent` vs. `tokens_naive` (whole
 corpus). The demo's scoreboard prints the ratio (~92% saved on the demo
 corpus) — the same effect Meko publishes for datapack retrieval.
 
+### Live Meko surface — verified Dec 2, 2026
+
+The adapter above was written against the documented tool names before
+the first live call. The real MCP server (57 tools) differs in argument
+shapes and in one semantic that matters. A full live validation
+(write → promote → retrieve → trace, in `meko_default_datapack`) is
+recorded in `BUILD-LOG.md`. The mapping to apply when aligning the code:
+
+- **Healthcheck / discovery:** `datapack_list` needs a
+  `conversation_id` in practice (a bare call returns a
+  `conversation_id_required` error payload). Create a conversation
+  first, then list.
+- **Memory write:** real call is `memory_add {text, conversation_id,
+  agent_id?, metadata?}` — plain text, no `content` JSON envelope and
+  no `scope`. A memory starts private in the mem0 store; `metadata`
+  carries the structured entity fields (`entity_key`, verdict, case id).
+- **Promotion:** real call is `memory_promote {conversation_id,
+  memory_ids[]}` — IDs, not keys, obtained from the `memory_add` result
+  or `memory_get_all`. Promotion is one-way: the memory moves into the
+  tenant knowledge base + promoted collection and is **evicted from
+  mem0**.
+- **Shared-memory retrieval (the semantic that matters):** after
+  promotion, `memory_search` no longer returns the entity memories,
+  because it searches mem0 only. The promoted attacker memory is
+  retrieved through `knowledgebase_search` (it came back as the #1 hit,
+  rerank 0.99997, in the live run) or through `context_search`, whose
+  knowledge-base bucket covers the promoted collection and which returns
+  native `token_savings` (live: 200 sent of 3,000 total). A live
+  `search_memory` for shared scope should therefore query the knowledge
+  base first and treat mem0 as the private scope.
+- **Conversations:** real call is `conversation_add_message
+  {conversation_id, input, output, reasoning?, metadata?}` — an
+  interaction pair, not `{author, content}`. Agent findings map to
+  input/output pairs; the decision trace rides in `reasoning` +
+  `metadata` (there is no dedicated trace tool). Conversation writes
+  are also extracted into mem0 memories asynchronously (observed lag
+  ~15-20 s), so a search issued immediately after a write can miss.
+- **Artifacts:** `artifact_put` / `artifact_get` exist on the server;
+  the adapter keeps case files local and this pair is untested live.
+
 ## Data model
 
 `Transaction` (with `entities()` → account/card/device/ip),

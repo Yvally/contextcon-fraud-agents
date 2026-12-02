@@ -126,6 +126,18 @@ MEKO_API_KEY=mko_tkn_... python3 run_demo.py
 If Meko is unreachable the adapter falls back to the local mirror and logs
 that it did — a fraud pipeline must never go blind silently.
 
+**Live-validated on Dec 2, 2026** against the real Meko Cloud
+(`meko_default_datapack`): the confirmed card-testing case's entities
+(device DEV-R7, its IP, its card) were written, promoted to shared
+memory, and retrieved from a brand-new conversation — the promoted
+DEV-R7 memory came back as the #1 knowledge-base hit (rerank 0.99997),
+and Meko's own `context_search` reported 200 tokens sent of 3,000
+(93.3% saved). One surface lesson from the live run: promotion moves
+memories out of the mem0 store into the knowledge base, so shared-memory
+retrieval goes through `knowledgebase_search` / `context_search`, not
+`memory_search`. Full evidence and the adapter gap list are in
+[BUILD-LOG.md](BUILD-LOG.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Tests
 
 ```bash
@@ -158,7 +170,9 @@ docs/ARCHITECTURE.md         deep dive
 ## Status & roadmap to Jan 17, 2027
 
 - [x] Core system, demo, tests — done (Dec 2026)
-- [ ] Live run against a real Meko Cloud datapack (needs a Meko API key)
+- [x] Live run against a real Meko Cloud datapack — done Dec 2, 2026
+  (write, promote, retrieve, decision trace; see BUILD-LOG.md)
+- [ ] Align the in-repo Meko adapter with the verified live tool surface
 - [ ] Demo video (< 5 min) walking the phase-2 catch
 - [ ] HackerEarth submission with repo + video links
 

@@ -45,3 +45,82 @@
 - Remaining before Jan 17, 2027: live run against a real Meko Cloud
   datapack (needs MEKO_API_KEY from Yanny's Meko account), the <5 min
   demo video, and the HackerEarth submission itself.
+
+## 2026-12-02 — LIVE run against the real Meko Cloud (evening session)
+
+The repo was published to GitHub by Yanny earlier today (push from his
+PC, final commit `9a5bd8d`). This session ran the "Remember the Attacker"
+validation against his real Meko Cloud account through the registered
+`custom.meko` connector (API key in the vault, surrogate-only access,
+MCP client at `~/workspace/custom-connectors/custom.meko/bin/client.py`).
+
+- **Connector verification:** first real call (`list-tools` against
+  https://mcp.mekodata.ai/mcp) succeeded on the first attempt, no
+  401/403. The server exposes **57 tools** (memory, conversations,
+  datapacks, knowledge base, artifacts, projects, AMP clusters,
+  self-learning). Only the 10 tools this validation needed were
+  allowlisted in the client.
+- **Datapack:** `meko_default_datapack`,
+  id `cb5ba8a5-4d8f-4be3-ac8f-59894a93cd77`, grant `owner`.
+- **Phase 1 (write + confirm + promote), conversation
+  `cc230e012d1e4ba9a01156e3a502b59c`:** the three attacker entities of
+  the confirmed card-testing case CASE-0076 (ACC-104, TXN-0071) were
+  written with `memory_add`, exactly as `feedback.py` defines them:
+  `entity:device:DEV-R7` (id `bb624af1-e5c4-4b26-bf15-66a818eba3f5`),
+  `entity:ip:198.51.100.23` (id `2680fb77-92ba-48ec-8da7-e8a56c77dccc`),
+  `entity:card:CARD-104` (id `dfe8f4a2-2e12-416f-9aa8-12882c027538`,
+  promoted because in card testing the card itself is the weapon).
+  The analyst closure was logged with `conversation_add_message`
+  (message `98095433eb17bfca3c425850ce6129c1`), then `memory_promote`
+  moved all three into the shared promoted collection
+  (inserted_ids = all three, none missing). `memory_get_all
+  promoted=true` confirms them, stamped "promoted by Yann Kevin Ngueha".
+- **Phase 2 (the catch), new conversation
+  `4d919af598e6486ca05f248d8eb12a29`:** retrieval of the promoted memory
+  from a fresh conversation, three ways:
+  - `knowledgebase_search` — the promoted DEV-R7 entity memory is the
+    **#1 hit (rerank_score 0.99997, hybrid match)**, the IP memory #2
+    and the card memory #3. This is the live memory hit.
+  - `context_search` — hit in the memory bucket (score 0.72) and
+    returned native token accounting: **200 tokens sent of 3,000 total,
+    2,800 saved (93.3%)**, the same economics the local demo reports.
+  - `memory_search` — first call returned 0 hits (see gaps below), a
+    re-run hit the case memory at score 0.72.
+- **Decision trace:** the phase-2 BLOCK verdict for CASE-0083 /
+  TXN-0084 (risk 100, block_rule, memory hit as lead evidence) was
+  logged with `conversation_add_message` (message
+  `4619affe0da4f88e2b441f5db17ed39c`, reasoning + structured metadata)
+  and verified by reading the conversation back with
+  `conversation_get` (message_count 1, full trace present).
+
+### Gaps found vs the adapter's assumed surface (see docs/ARCHITECTURE.md)
+
+- `datapack_list` with no arguments returns a `conversation_id_required`
+  error payload: in practice a conversation must be created first.
+- `memory_add` takes `{text, conversation_id}`, not `{content, scope}`;
+  there is no scope parameter. Memories start private in the mem0 store.
+- `memory_promote` takes `{conversation_id, memory_ids[]}`, not a key,
+  and is one-way: it moves memories into the tenant knowledge base +
+  promoted collection and **evicts them from mem0**, so after promotion
+  `memory_search` no longer returns the entity memories. Shared-memory
+  retrieval must go through `knowledgebase_search` / `context_search`
+  (or `memory_get_all promoted=true`). The in-repo `MekoContextStore`
+  still speaks the assumed surface; aligning its `search_memory` to
+  query the knowledge base for shared scope is the follow-up code task.
+- `conversation_add_message` takes `{input, output, reasoning,
+  metadata}`, not `{author, content}`. Conversation writes are also
+  extracted into mem0 memories asynchronously (observed lag of roughly
+  15-20 s), which is why the first `memory_search` came back empty.
+- No dedicated decision-trace tool exists; traces map to
+  `conversation_add_message` reasoning + metadata. `artifact_put` /
+  `artifact_get` exist for case files but were not exercised in this
+  run (the adapter keeps artifacts local for now).
+
+### Remaining after this session
+
+- Align `MekoContextStore` in `src/fraudsoc/context_layer.py` with the
+  real tool surface above (code task, local commit when done).
+- Demo video (< 5 min) and the HackerEarth submission before
+  Jan 17, 2027, 11:59 PM PT.
+- This session's doc updates are committed locally; the next GitHub
+  push is Yanny's to run from his PC (no git auth on this machine).

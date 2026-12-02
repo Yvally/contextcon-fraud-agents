@@ -88,9 +88,11 @@ Two implementations behind the `ContextStore` interface:
 - **LocalContextStore** (SQLite): same tables Meko's Postgres core would
   hold; makes the demo and tests deterministic and offline.
 - **MekoContextStore**: speaks MCP JSON-RPC to
-  `https://mcp.mekodata.ai/mcp` with the project's API key; shared-context
-  writes (memory add/promote, conversation messages) go to Meko, with a
-  logged local fallback if the wire fails. Activated by `MEKO_API_KEY`.
+  `https://mcp.mekodata.ai/mcp` with the project's API key; memory
+  writes and promotion, shared-scope retrieval (through the knowledge
+  base — see below), case conversations and decision traces go to
+  Meko, with a logged local fallback if the wire fails. Activated by
+  `MEKO_API_KEY`.
 
 Retrieval is relevance-scored in both: a memory search returns the top
 matching slice and reports `tokens_sent` vs. `tokens_naive` (whole
@@ -99,11 +101,14 @@ corpus) — the same effect Meko publishes for datapack retrieval.
 
 ### Live Meko surface — verified Dec 2, 2026
 
-The adapter above was written against the documented tool names before
+The adapter was first written against the documented tool names before
 the first live call. The real MCP server (57 tools) differs in argument
 shapes and in one semantic that matters. A full live validation
 (write → promote → retrieve → trace, in `meko_default_datapack`) is
-recorded in `BUILD-LOG.md`. The mapping to apply when aligning the code:
+recorded in `BUILD-LOG.md`, and `MekoContextStore` was aligned to the
+mapping below on Dec 2, 2026 — the correspondence is covered by unit
+tests against a fake MCP transport in `tests/test_meko_adapter.py`
+(no network). The mapping:
 
 - **Healthcheck / discovery:** `datapack_list` needs a
   `conversation_id` in practice (a bare call returns a
@@ -124,9 +129,10 @@ recorded in `BUILD-LOG.md`. The mapping to apply when aligning the code:
   retrieved through `knowledgebase_search` (it came back as the #1 hit,
   rerank 0.99997, in the live run) or through `context_search`, whose
   knowledge-base bucket covers the promoted collection and which returns
-  native `token_savings` (live: 200 sent of 3,000 total). A live
-  `search_memory` for shared scope should therefore query the knowledge
-  base first and treat mem0 as the private scope.
+  native `token_savings` (live: 200 sent of 3,000 total). The
+  adapter's `search_memory` therefore queries the knowledge base for
+  the shared scope and treats mem0 (`memory_search`) as the private
+  scope only.
 - **Conversations:** real call is `conversation_add_message
   {conversation_id, input, output, reasoning?, metadata?}` — an
   interaction pair, not `{author, content}`. Agent findings map to

@@ -118,9 +118,41 @@ MCP client at `~/workspace/custom-connectors/custom.meko/bin/client.py`).
 
 ### Remaining after this session
 
-- Align `MekoContextStore` in `src/fraudsoc/context_layer.py` with the
-  real tool surface above (code task, local commit when done).
 - Demo video (< 5 min) and the HackerEarth submission before
   Jan 17, 2027, 11:59 PM PT.
 - This session's doc updates are committed locally; the next GitHub
   push is Yanny's to run from his PC (no git auth on this machine).
+
+## 2026-12-02 — Adapter aligned to the live Meko surface (code session)
+
+`MekoContextStore` in `src/fraudsoc/context_layer.py` now speaks the
+real MCP surface verified in the live run above:
+
+- A conversation is created before any other call (session
+  conversation, plus one per case); `datapack_list` is always sent
+  with its `conversation_id`, and an error payload inside a successful
+  result (the `conversation_id_required` trap) is treated as a failure.
+- `memory_add` sends `{text, conversation_id, agent_id, metadata}` —
+  plain text with the entity kind/value/verdict verbatim, structured
+  fields in `metadata`; the returned mem0 id is cached, and
+  `memory_promote` sends `{conversation_id, memory_ids[]}` (looking
+  the id up via `memory_get_all` when this process never saw the add).
+- `search_memory` queries `knowledgebase_search` for the shared scope
+  (promoted memories live there, evicted from mem0) and `memory_search`
+  for the private scope only; hit values are rebuilt from the hit
+  metadata so the MemoryAgent's entity/verdict check works unchanged.
+- `conversation_add_message` sends interaction pairs
+  `{input: author, output: text, metadata}`; `add_trace` logs the
+  decision trace into the case conversation (`reasoning` = rationale,
+  `metadata` = the full trace). The transport now performs the MCP
+  initialize handshake and tolerates SSE framing.
+- Local mirror behaviour unchanged; every remote failure still falls
+  back to it and is recorded in `fallback_events`.
+
+Tests: 11 new unit tests in `tests/test_meko_adapter.py` run the
+adapter against a stateful fake MCP transport (no network) covering
+the call mapping, the promotion eviction, the KB retrieval path, the
+trace mapping, an end-to-end MemoryAgent catch, and the wire-down
+fallback. Suite: **29/29 pass** (18 pre-existing + 11 new). Local demo
+unchanged: 84 transactions, precision 100%, 99.9% of fraud value
+caught, 93% analyst time saved, 92% context tokens saved.

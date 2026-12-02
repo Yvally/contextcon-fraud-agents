@@ -1,0 +1,2 @@
+# FraudSOC runs on the Python 3.10+ standard library only.
+# No third-party dependencies. (Meko access uses urllib + JSON-RPC over HTTPS.)

@@ -11,6 +11,16 @@ context (token) metrics, and one full case file with its decision trace.
 
 Uses the real Meko context engine when MEKO_API_KEY is set; otherwise the
 local Meko-shaped store, so the demo runs anywhere, offline.
+
+Presenter mode (for recording):
+
+    python3 run_demo.py --present
+
+Runs the exact same demo, but replays the output one section at a time:
+each section appears only when the presenter presses Enter, separated by
+a screen of blank lines so nothing ahead is ever visible. Print order in
+this mode only: the case file (THE CATCH) is shown before the SCOREBOARD,
+so the story reads in narrative order. The plain run is unchanged.
 """
 from __future__ import annotations
 
@@ -34,7 +44,49 @@ def board(orch: Orchestrator, title: str) -> None:
         print(f"  {name:<11} {count}")
 
 
+def _chunks(text: str) -> list[str]:
+    """Split a full demo output into its six sections, in the order the
+    presenter narrates them: intro + phase 1, analyst feedback, phase 2,
+    THE CATCH, SCOREBOARD, closing line."""
+    markers = ["\nANALYST FEEDBACK —",
+               "\nPHASE 2 —",
+               f"\n{LINE}\nSCOREBOARD",
+               f"\n{LINE}\nTHE CATCH",
+               f"\n{LINE}\nDemo complete"]
+    cuts = []
+    pos = 0
+    for marker in markers:
+        idx = text.index(marker, pos)
+        cuts.append(idx)
+        pos = idx + 1
+    bounds = [0] + cuts + [len(text)]
+    raw = [text[bounds[i]:bounds[i + 1]] for i in range(len(bounds) - 1)]
+    # raw print order is intro, analyst, phase 2, scoreboard, catch,
+    # closing; the presenter order swaps the catch before the scoreboard.
+    return [raw[0], raw[1], raw[2], raw[4], raw[3], raw[5]]
+
+
+def _present(text: str) -> None:
+    for i, chunk in enumerate(_chunks(text)):
+        if i:
+            input()  # presenter presses Enter; nothing is echoed on screen
+            print("\n" * 60, end="")
+        print(chunk, end="", flush=True)
+
+
 def main() -> int:
+    if "--present" in sys.argv:
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = _demo()
+        _present(buf.getvalue())
+        return rc
+    return _demo()
+
+
+def _demo() -> int:
     ctx = open_context()
     backend = type(ctx).__name__
     seed_knowledge(ctx)
